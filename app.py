@@ -119,7 +119,7 @@ with hourly_tab:
     moment = now.floor("h")
     show(charts.hourly(window, "temperature_2m", moment, f"Temperature ({unit})", charts.ORANGE))
     show(charts.hourly(window, "relative_humidity_2m", moment, "Humidity (%)", charts.BLUE))
-    show(charts.hourly(window, "wind_speed_10m", moment, "Wind speed (km/h)", "#7DD3C0"))
+    show(charts.hourly(window, "wind_speed_10m", moment, "Wind speed (km/h)", charts.YELLOW))
 
 with performance_tab:
     st.caption(f"Measured on unseen data: {bundle['test_period']}. Errors are in °C.")

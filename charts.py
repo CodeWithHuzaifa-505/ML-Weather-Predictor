@@ -2,7 +2,7 @@
 import pandas as pd
 import plotly.graph_objects as go
 
-BLUE, ORANGE, WHITE = "#3DA9FC", "#FF8A3D", "#F8F7F2"
+BLUE, ORANGE, YELLOW, WHITE = "#5BC8F5", "#FF8C1A", "#FFD23F", "#F8F7F2"
 
 
 def _style(figure, title, height=340):
@@ -23,8 +23,8 @@ def _band(x, centre, margin, colour):
 def outlook(days, convert, scale, unit):
     x = [d["date"] for d in days]
     figure = go.Figure()
-    for key, label, colour, shade in [("tmax", "Max", ORANGE, "rgba(255,138,61,.18)"),
-                                      ("tmin", "Min", BLUE, "rgba(61,169,252,.18)")]:
+    for key, label, colour, shade in [("tmax", "Max", YELLOW, "rgba(255,210,63,.18)"),
+                                      ("tmin", "Min", BLUE, "rgba(91,200,245,.18)")]:
         values = pd.Series([convert(d[key]) for d in days])
         margin = pd.Series([d[f"{key}_margin"] * scale for d in days])
         figure.add_trace(_band(x, values, margin, shade))
@@ -35,7 +35,7 @@ def outlook(days, convert, scale, unit):
 
 def actual_vs_predicted(dates, real, predicted, margin, title):
     figure = go.Figure([
-        _band(dates, predicted, margin, "rgba(255,138,61,.16)"),
+        _band(dates, predicted, margin, "rgba(255,140,26,.18)"),
         go.Scatter(x=dates, y=real, name="Actual", line=dict(color=BLUE, width=2)),
         go.Scatter(x=dates, y=predicted, name="Predicted", line=dict(color=ORANGE, width=2)),
     ])
@@ -54,5 +54,5 @@ def hourly(frame, column, now, title, colour):
 
 
 def bars(series, title):
-    figure = go.Figure(go.Bar(x=series.values, y=series.index, orientation="h", marker_color=ORANGE))
+    figure = go.Figure(go.Bar(x=series.values, y=series.index, orientation="h", marker_color=YELLOW))
     return _style(figure, title, 360)
