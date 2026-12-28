@@ -3,6 +3,7 @@ import pandas as pd
 import streamlit as st
 from streamlit_js_eval import get_geolocation
 
+import advice
 import charts
 import data
 import model
@@ -105,8 +106,31 @@ if not days:
 st.markdown(style.hero(place, current, days[0], convert, scale, unit), unsafe_allow_html=True)
 alerts(days)
 
-forecast_tab, hourly_tab, performance_tab, card_tab = st.tabs(
-    ["📅 7-day forecast", "⏱️ Hourly", "🏆 Model performance", "🪪 Model card"])
+advice_tab, forecast_tab, hourly_tab, performance_tab, card_tab = st.tabs(
+    ["🧭 Advice", "📅 7-day forecast", "⏱️ Hourly", "🏆 Model performance", "🪪 Model card"])
+
+with advice_tab:
+    when = st.radio("Advice for", ["Today (now)", "Tomorrow (ML forecast)"], horizontal=True)
+    groups = st.multiselect("Anyone at higher risk? (optional, not saved)", advice.GROUPS)
+    if when.startswith("Today"):
+        today = [d for d in all_days if d["date"] == now.normalize()]
+        high = low = current["apparent_temperature"]
+        rain = today[0]["rain"] if today else 0
+        humidity, wind = current["relative_humidity_2m"], current["wind_speed_10m"]
+        st.caption("Based on how it feels right now and the model's rain chance for today.")
+    else:
+        high, low, rain = days[0]["tmax"], days[0]["tmin"], days[0]["rain"]
+        humidity, wind = history["humidity"].iloc[-1], 0
+        st.caption("Based on tomorrow's ML forecast and the latest recorded humidity.")
+    tips, warnings = advice.suggestions(high, low, rain, humidity, wind, groups)
+    for text in warnings:
+        st.warning(text, icon="🚨")
+    st.markdown(style.advice_cards(tips), unsafe_allow_html=True)
+    number = "1122 (Rescue)" if place.endswith("Pakistan") else "your local emergency number"
+    st.info(f"Emergency: call {number}.")
+    st.caption("General guidance only, not medical advice. If you feel unwell, see a doctor. Sources: "
+               "[WHO heat advice](https://www.who.int/news-room/q-a-detail/heatwaves-how-to-stay-cool), "
+               "[CDC hypothermia](https://cdc.gov/winter-weather/prevention/index.html).")
 
 with forecast_tab:
     st.markdown(style.cards(days[:7], convert, scale, unit), unsafe_allow_html=True)

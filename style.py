@@ -31,6 +31,9 @@ header[data-testid="stHeader"] {background: transparent;}
 .card:hover {transform: translateY(-5px); border-color: #FF8C1A;}
 .card small {color: #a9b8d0; display: block;}
 .card b {font-size: 1.15rem; display: block; color: #FFD23F;}
+.tips {display: grid; grid-template-columns: repeat(auto-fit,minmax(260px,1fr)); gap: 12px; margin: 8px 0 16px;}
+.card.tip {text-align: left;}
+.card.tip ul {margin: 6px 0 0; padding-left: 18px;}
 @keyframes float {50% {transform: translateY(-10px)}}
 @keyframes fall {to {transform: translateY(520px)}}
 @keyframes rise {from {opacity: 0; transform: translateY(18px)} to {opacity: 1}}
@@ -60,6 +63,13 @@ def hero(place, current, tomorrow, convert, scale, unit):
         f'<div class="big">{convert(tomorrow["tmax"]):.0f}° / {convert(tomorrow["tmin"]):.0f}{unit}</div>'
         f'<div>Max ±{tomorrow["tmax_margin"] * scale:.1f} · Min ±{tomorrow["tmin_margin"] * scale:.1f} (80% range)</div>'
         f'<div>{tomorrow["sky"]} · ☔ {tomorrow["rain"]:.0%}</div></div></div>')
+
+
+def advice_cards(tips):
+    return '<div class="tips">' + "".join(
+        f'<div class="card tip" style="animation-delay:{i / 10}s"><b>{title}</b><ul>'
+        + "".join(f"<li>{escape(line)}</li>" for line in lines) + "</ul></div>"
+        for i, (title, lines) in enumerate((t, v) for t, v in tips.items() if v)) + "</div>"
 
 
 def cards(days, convert, scale, unit):

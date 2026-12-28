@@ -11,6 +11,7 @@ Live weather plus machine learning forecasts of **min/max temperature**, **rain 
 - Hero card with current weather and tomorrow's ML forecast
 - 7-day forecast with an 80% error range (for example, 22°C ± 1.5°C)
 - Rain probability, weather condition and practical alerts
+- Weather-based advice on clothes, food, drinks, health and safety (rule-based, not medical advice)
 - Hourly temperature, humidity and wind charts
 - Model evaluation: MAE, RMSE, R², accuracy, actual vs predicted and feature importance
 - City search, browser location and °C / °F toggle
@@ -39,6 +40,7 @@ python train.py --city Taxila    # print the evaluation
 | `data.py` | API calls (data layer) |
 | `model.py` | Features, training, evaluation and prediction |
 | `app.py` | User interface |
+| `advice.py` | Weather-based suggestions |
 | `charts.py` | Plotly charts |
 | `style.py` | Theme and animations |
 | `train.py` | Command line evaluation |
