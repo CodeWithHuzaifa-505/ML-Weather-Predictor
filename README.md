@@ -12,6 +12,30 @@ Predicts the next day's **average temperature** and **whether it will rain** for
 4. **Evaluation:** data is split by time. Models are chosen on a validation year and reported on the following test year.
 5. **Comparison:** against a "same as today" baseline and the formula from my earlier [rule-based app](https://github.com/CodeWithHuzaifa-505/Weather-Prediction).
 
+## Results: Taxila
+
+Test period: 21 December 2025 to 20 December 2026, after training on earlier years.
+
+| Next-day temperature | MAE (°C) | Within 2°C |
+|---|---|---|
+| **Linear Regression** (used) | **0.91** | **91.8%** |
+| Random Forest | 0.94 | 90.1% |
+| Same as today | 1.01 | 88.8% |
+| Rule-based app | 1.03 | 88.8% |
+
+| Next-day rain | Accuracy | F1 (rain) |
+|---|---|---|
+| Logistic Regression | 72.6% | 0.569 |
+| **Random Forest** (used) | **74.8%** | **0.566** |
+| Same as today | 73.2% | 0.524 |
+| Rule-based app | 72.1% | 0.553 |
+
+**What this shows**
+
+- Linear Regression lowers the temperature error by about 10% compared with "same as today".
+- The rule-based formula did not beat that simple baseline on temperature.
+- Rain is much harder: the models are only slightly better than the baselines.
+
 ## Run it
 
 ```bash
