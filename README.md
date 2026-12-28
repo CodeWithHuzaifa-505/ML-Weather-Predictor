@@ -4,6 +4,8 @@ Predicts the next day's **average temperature** and **whether it will rain** for
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CodeWithHuzaifa-505/ML-Weather-Predictor/blob/main/run_in_colab.ipynb)
 
+**🚀 [Live demo](https://codewithhuzaifa-505-ml-weather-predictor-app-gr3czl.streamlit.app/)**
+
 ## How it works
 
 1. **Data:** 10 years of daily weather from the [Open-Meteo](https://open-meteo.com/) archive (no API key needed).
@@ -52,6 +54,7 @@ streamlit run app.py             # open the web app
 | `model.py` | Features, models and evaluation |
 | `train.py` | Command line training |
 | `app.py` | Streamlit web app |
+| `style.py` | Design and animations |
 | `run_in_colab.ipynb` | Runs training in Google Colab |
 
 ## Limitations
