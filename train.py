@@ -1,14 +1,10 @@
-"""Train and evaluate:  python train.py --city Taxila"""
+"""Train and print the evaluation:  python train.py --city Taxila"""
 import argparse
 
 import pandas as pd
 
+import data
 import model
-import weather
-
-
-def table(rows):
-    return pd.DataFrame(rows).T.to_string()
 
 
 def main():
@@ -17,15 +13,20 @@ def main():
     parser.add_argument("--years", type=int, default=10)
     args = parser.parse_args()
 
-    place = weather.find_city(args.city)
+    place = data.find_city(args.city)
     print(f"Downloading {args.years} years of weather for {place['name']}...")
-    data = weather.history(place, args.years)
-    best, report = model.train(data)
+    bundle = model.train(data.history(place["latitude"], place["longitude"], args.years))
 
-    print(f"\nTest period: {report['test_period']}")
-    print("\nNext-day temperature\n" + table(report["temp"]))
-    print("\nNext-day rain\n" + table(report["rain"]))
-    print(f"\nChosen on validation data: {best['temp'][0]} (temperature), {best['rain'][0]} (rain)")
+    print(f"Test period: {bundle['test_period']}")
+    print(f"Temperature model: {bundle['temp_model'].name} | Rain model: {bundle['rain_model'].name}")
+    for target, title in [("tmax", "Max temperature"), ("tmin", "Min temperature"), ("rain", "Rain")]:
+        rows = {}
+        for r in bundle["report"]:
+            rows[f"+{r['horizon']}d model"] = r[target]["model"]
+            rows[f"+{r['horizon']}d baseline"] = r[target]["baseline"]
+        print(f"\n{title}\n{pd.DataFrame(rows).T.to_string()}")
+    print("\nWeather condition accuracy (%)")
+    print(pd.DataFrame({f"+{r['horizon']}d": r["sky"] for r in bundle["report"]}).T.to_string())
 
 
 if __name__ == "__main__":

@@ -4,3 +4,4 @@ scikit-learn
 requests
 streamlit
 plotly
+streamlit_js_eval

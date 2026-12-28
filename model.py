@@ -1,21 +1,27 @@
-"""Features, models and evaluation."""
+"""Feature engineering, training, evaluation and prediction."""
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-from sklearn.linear_model import LinearRegression, LogisticRegression
-from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error
+from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-RAIN_MM = 1.0  # a day with at least this much rain counts as rainy
-BASE = ["temp", "humidity", "wind", "pressure", "rain"]
+# Horizon 1 is the day after the last complete day (today, in the live app).
+HORIZONS = range(1, 9)
+RAIN_MM = 1.0
+CONDITIONS = ["Clear", "Cloudy", "Rainy"]
+VARIABLES = {"tmax": "Max temperature", "tmin": "Min temperature", "temp": "Mean temperature",
+             "humidity": "Humidity", "wind": "Wind", "pressure": "Pressure", "rain": "Rainfall"}
+YEAR = 365
+GAP = max(HORIZONS)  # rows dropped between splits so targets never overlap the next split
 
 
 def make_features(data):
-    """Each row uses only information known by the end of that day."""
-    data = data.asfreq("D")  # keeps lags correct if a day is missing
+    """Lag features: each row uses only what was known by the end of that day."""
+    data = data.asfreq("D")
     features = {}
-    for column in BASE:
+    for column in VARIABLES:
         for lag in range(3):
             features[f"{column}_lag{lag}"] = data[column].shift(lag)
         features[f"{column}_avg7"] = data[column].rolling(7).mean()
@@ -25,116 +31,177 @@ def make_features(data):
     return pd.DataFrame(features, index=data.index)
 
 
+def condition_class(code):
+    """WMO weather code to 0 = clear, 1 = cloudy or fog, 2 = rain, snow or storm."""
+    return np.select([code >= 51, code >= 2], [2, 1], 0)
+
+
 def make_dataset(data):
     X = make_features(data)
     full = data.asfreq("D")
-    y = pd.DataFrame({"temp": full["temp"].shift(-1), "rain_mm": full["rain"].shift(-1)})
+    targets = {}
+    for h in HORIZONS:
+        for column in ("tmin", "tmax", "rain", "code"):
+            targets[f"{column}{h}"] = full[column].shift(-h)
+    y = pd.DataFrame(targets)
     keep = X.notna().all(axis=1) & y.notna().all(axis=1)
-    y = y[keep]
-    y["rain"] = (y.pop("rain_mm") >= RAIN_MM).astype(int)
-    return X[keep], y
+    return X[keep], y[keep]
 
 
-def temp_models():
-    return {
-        "Linear Regression": LinearRegression(),
-        "Random Forest": RandomForestRegressor(n_estimators=200, min_samples_leaf=5, random_state=42, n_jobs=-1),
-    }
+TEMP_COLUMNS = [f"{name}{h}" for h in HORIZONS for name in ("tmin", "tmax")]
+RAIN_COLUMNS = [f"rain{h}" for h in HORIZONS]
+CODE_COLUMNS = [f"code{h}" for h in HORIZONS]
 
 
-def rain_models():
-    return {
-        "Logistic Regression": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000, class_weight="balanced")),
-        "Random Forest": RandomForestClassifier(n_estimators=200, min_samples_leaf=5, class_weight="balanced", random_state=42, n_jobs=-1),
-    }
+class TempModel:
+    def __init__(self, kind):
+        self.name = kind
+        self.model = (make_pipeline(StandardScaler(), Ridge(alpha=1.0)) if kind == "Ridge Regression"
+                      else RandomForestRegressor(n_estimators=100, min_samples_leaf=5, max_features=0.5,
+                                                 random_state=42, n_jobs=-1))
+
+    def fit(self, X, y):
+        self.model.fit(X, y[TEMP_COLUMNS])
+        return self
+
+    def predict(self, X):
+        return pd.DataFrame(self.model.predict(X), index=X.index, columns=TEMP_COLUMNS)
 
 
-def temp_scores(real, predicted):
-    error = np.abs(np.asarray(real) - np.asarray(predicted))
+class RainModel:
+    """Probability of rain for every horizon."""
+
+    def __init__(self, kind):
+        self.name = kind
+
+    def fit(self, X, y):
+        wet = (y[RAIN_COLUMNS] >= RAIN_MM).astype(int)
+        if self.name == "Logistic Regression":
+            self.models = [make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)).fit(X, wet[c])
+                           for c in RAIN_COLUMNS]
+        else:
+            self.forest = RandomForestClassifier(n_estimators=100, min_samples_leaf=10,
+                                                 random_state=42, n_jobs=-1).fit(X, wet)
+        return self
+
+    def predict(self, X):
+        if self.name == "Logistic Regression":
+            chances = [m.predict_proba(X)[:, list(m.classes_).index(1)] if 1 in m.classes_ else np.zeros(len(X))
+                       for m in self.models]
+        else:
+            chances = [p[:, list(c).index(1)] if 1 in c else np.zeros(len(X))
+                       for p, c in zip(self.forest.predict_proba(X), self.forest.classes_)]
+        return pd.DataFrame(np.column_stack(chances), index=X.index, columns=RAIN_COLUMNS)
+
+
+def regression_scores(real, predicted):
     return {"MAE (°C)": round(float(mean_absolute_error(real, predicted)), 2),
-            "Within 2°C (%)": round(float((error <= 2).mean() * 100), 1)}
+            "RMSE (°C)": round(float(np.sqrt(mean_squared_error(real, predicted))), 2),
+            "R²": round(float(r2_score(real, predicted)), 3)}
 
 
-def rain_scores(real, predicted):
-    return {"Accuracy (%)": round(float(accuracy_score(real, predicted) * 100), 1),
-            "F1 (rain)": round(float(f1_score(real, predicted, zero_division=0)), 3)}
-
-
-def rule_based(data, dates):
-    """The formula from my earlier rule-based app (3-day mode), for comparison."""
-    full = data.asfreq("D")
-    weights = np.array([0.20, 0.30, 0.50])
-
-    def condition_score(code):
-        if code >= 95: return 92  # stormy
-        if code >= 51: return 75  # rainy
-        if code >= 45: return 30  # foggy
-        if code == 3: return 40   # cloudy
-        if code == 2: return 20   # partly cloudy
-        return 5                  # sunny
-
-    temps, rains = [], []
-    for date in dates:
-        days = full.loc[date - pd.Timedelta(days=2):date]
-        t, h, p = days["temp"].values, days["humidity"].values, days["pressure"].values
-        trend = lambda v: (v[2] - v[1]) * 0.65 + (v[1] - v[0]) * 0.35
-        temps.append(weights @ t + trend(t) * 0.55)
-        humidity = min(100, max(5, weights @ h + trend(h) * 0.45))
-        score = weights @ [condition_score(c) for c in days["code"]]
-        chance = score * 0.55 + max(0, humidity - 40) * 0.65
-        change = p[2] - p[0]
-        if change <= -6: chance += 25
-        elif change <= -3: chance += 12
-        elif change >= 4: chance -= 15
-        rains.append(int(round(min(98, max(2, chance))) >= 50))
-    return np.array(temps), np.array(rains)
+def rain_scores(real, chance):
+    wet = (chance >= 0.5).astype(int)
+    return {"Accuracy (%)": round(float(accuracy_score(real, wet) * 100), 1),
+            "F1": round(float(f1_score(real, wet, zero_division=0)), 3),
+            "Brier": round(float(np.mean((chance - real) ** 2)), 3)}
 
 
 def train(data):
-    """Choose models on a validation year, then report on a later test year.
-
-    Time order is kept, so the models never learn from the future.
-    """
+    """Split by time: fit, then a validation year (model choice and intervals), then a test year."""
     X, y = make_dataset(data)
-    if len(X) < 1095:
-        raise ValueError("At least three years of data are needed.")
-    fit, valid, test = slice(None, -730), slice(-730, -365), slice(-365, None)
-    before_test = slice(None, -365)
+    if len(X) < 3 * YEAR:
+        raise ValueError("Not enough weather history for this location.")
+    fit = slice(None, -2 * YEAR - GAP)
+    valid = slice(-2 * YEAR, -YEAR - GAP)
+    before_test = slice(None, -YEAR - GAP)
+    test = slice(-YEAR, None)
 
-    best, report = {}, {}
-    for target, models, score, key, sign in [
-        ("temp", temp_models, temp_scores, "MAE (°C)", -1),
-        ("rain", rain_models, rain_scores, "F1 (rain)", 1),
-    ]:
-        validation = {}
-        for name, model in models().items():
-            model.fit(X.iloc[fit], y[target].iloc[fit])
-            validation[name] = sign * score(y[target].iloc[valid], model.predict(X.iloc[valid]))[key]
-        chosen = max(validation, key=validation.get)
+    # choose each algorithm on the validation year
+    temp_errors, temp_valid = {}, {}
+    for kind in ("Ridge Regression", "Random Forest"):
+        predicted = TempModel(kind).fit(X.iloc[fit], y.iloc[fit]).predict(X.iloc[valid])
+        temp_valid[kind] = predicted
+        temp_errors[kind] = (predicted - y.iloc[valid][TEMP_COLUMNS]).abs().mean().mean()
+    temp_kind = min(temp_errors, key=temp_errors.get)
 
-        rows = {}
-        for name, model in models().items():
-            model.fit(X.iloc[before_test], y[target].iloc[before_test])
-            rows[name] = score(y[target].iloc[test], model.predict(X.iloc[test]))
-            if name == chosen:
-                best[target] = (name, model)
-        report[target] = rows
+    wet_valid = (y.iloc[valid][RAIN_COLUMNS] >= RAIN_MM).astype(int)
+    rain_errors = {}
+    for kind in ("Logistic Regression", "Random Forest"):
+        chance = RainModel(kind).fit(X.iloc[fit], y.iloc[fit]).predict(X.iloc[valid])
+        rain_errors[kind] = ((chance - wet_valid) ** 2).mean().mean()
+    rain_kind = min(rain_errors, key=rain_errors.get)
 
-    X_test, y_test = X.iloc[test], y.iloc[test]
-    rule_temp, rule_rain = rule_based(data, X_test.index)
-    report["temp"]["Rule-based app"] = temp_scores(y_test["temp"], rule_temp)
-    report["rain"]["Rule-based app"] = rain_scores(y_test["rain"], rule_rain)
-    report["temp"]["Same as today"] = temp_scores(y_test["temp"], X_test["temp_lag0"])
-    report["rain"]["Same as today"] = rain_scores(y_test["rain"], (X_test["rain_lag0"] >= RAIN_MM).astype(int))
-    report["test_period"] = f"{X_test.index[0]:%Y-%m-%d} to {X_test.index[-1]:%Y-%m-%d}"
-    return best, report
+    # 80% interval half-width: how far off the chosen model was on validation data
+    margin = (temp_valid[temp_kind] - y.iloc[valid][TEMP_COLUMNS]).abs().quantile(0.8)
+
+    X_fit, y_fit, X_test, y_test = X.iloc[before_test], y.iloc[before_test], X.iloc[test], y.iloc[test]
+    temp_model = TempModel(temp_kind).fit(X_fit, y_fit)
+    rain_model = RainModel(rain_kind).fit(X_fit, y_fit)
+    classes = pd.DataFrame(condition_class(y_fit[CODE_COLUMNS].values), index=X_fit.index, columns=CODE_COLUMNS)
+    sky_model = RandomForestClassifier(n_estimators=100, min_samples_leaf=10,
+                                       random_state=42, n_jobs=-1).fit(X_fit, classes)
+
+    temp_test = temp_model.predict(X_test)
+    rain_test = rain_model.predict(X_test)
+    sky_test = sky_model.predict(X_test)
+
+    report = []
+    for h in HORIZONS:
+        row = {"horizon": h}
+        for name in ("tmin", "tmax"):
+            column = f"{name}{h}"
+            row[name] = {
+                "model": regression_scores(y_test[column], temp_test[column]),
+                "baseline": regression_scores(y_test[column], X_test[f"{name}_lag0"]),
+                "coverage": round(float(((temp_test[column] - y_test[column]).abs() <= margin[column]).mean() * 100), 1),
+            }
+        wet = (y_test[f"rain{h}"] >= RAIN_MM).astype(int)
+        usual = float((y_fit[f"rain{h}"] >= RAIN_MM).mean())
+        row["rain"] = {"model": rain_scores(wet, rain_test[f"rain{h}"]),
+                       "baseline": rain_scores(wet, pd.Series(usual, index=wet.index))}
+        real_sky = condition_class(y_test[f"code{h}"].values)
+        common = np.bincount(classes[f"code{h}"], minlength=3).argmax()
+        row["sky"] = {"model": round(float(accuracy_score(real_sky, sky_test[:, h - 1]) * 100), 1),
+                      "baseline": round(float((real_sky == common).mean() * 100), 1)}
+        report.append(row)
+
+    return {
+        "temp_model": temp_model, "rain_model": rain_model, "sky_model": sky_model,
+        "margin": margin, "report": report,
+        "importance": importance(temp_model, X_test, y_test),
+        "test_X": X_test, "test_y": y_test, "test_pred": temp_test,
+        "test_period": f"{X_test.index[0]:%d %b %Y} to {X_test.index[-1]:%d %b %Y}",
+    }
 
 
-def predict_next(best, data):
-    row = make_features(data).iloc[[-1]]
+def importance(temp_model, X, y):
+    """Permutation importance: extra error on tomorrow's max when one variable is shuffled."""
+    error = lambda frame: (temp_model.predict(frame)["tmax2"] - y["tmax2"]).abs().mean()
+    base = error(X)
+    rng = np.random.default_rng(42)
+    groups = {**VARIABLES, "season": "Time of year"}
+    result = {}
+    for prefix, label in groups.items():
+        columns = [c for c in X.columns if c.startswith(prefix + "_")]
+        shuffled = X.copy()
+        shuffled[columns] = X[columns].values[rng.permutation(len(X))]
+        result[label] = float(error(shuffled) - base)
+    return pd.Series(result).sort_values()
+
+
+def forecast(bundle, recent):
+    """One row per day, starting with the day after the last complete day."""
+    row = make_features(recent).iloc[[-1]]
     if row.isna().any(axis=None):
-        raise ValueError("The last 7 days are incomplete.")
-    temp = float(best["temp"][1].predict(row)[0])
-    rain_chance = float(best["rain"][1].predict_proba(row)[0, 1])
-    rain = bool(best["rain"][1].predict(row)[0])
-    return temp, rain, rain_chance
+        raise ValueError("The last 7 days of data are incomplete for this location.")
+    temps = bundle["temp_model"].predict(row).iloc[0]
+    rain = bundle["rain_model"].predict(row).iloc[0]
+    sky = bundle["sky_model"].predict(row)[0]
+    days = []
+    for h in HORIZONS:
+        low, high = sorted((temps[f"tmin{h}"], temps[f"tmax{h}"]))
+        days.append({"date": row.index[0] + pd.Timedelta(days=h), "tmin": low, "tmax": high,
+                     "tmin_margin": bundle["margin"][f"tmin{h}"], "tmax_margin": bundle["margin"][f"tmax{h}"],
+                     "rain": float(rain[f"rain{h}"]), "sky": CONDITIONS[int(sky[h - 1])]})
+    return days

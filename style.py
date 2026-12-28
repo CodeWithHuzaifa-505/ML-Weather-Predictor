@@ -1,34 +1,38 @@
-"""Look and animations for the web app."""
+"""Theme, animations and HTML cards."""
 from html import escape
+
+ICONS = {"Clear": "☀️", "Cloudy": "⛅", "Rainy": "🌧️"}
 
 CSS = """
 <style>
-.stApp {background: linear-gradient(-45deg,#0b1220,#10294a,#1b1f4b,#0b1220);
+.stApp {background: linear-gradient(-45deg,#081226,#0f2347,#14305c,#081226); color: #F8F7F2;
         background-size: 400% 400%; animation: sky 18s ease infinite;}
 @keyframes sky {0%,100% {background-position: 0% 50%} 50% {background-position: 100% 50%}}
 header[data-testid="stHeader"] {background: transparent;}
 .title {font-size: 2.4rem !important; line-height: 1.3 !important; font-weight: 800; text-align: center; margin: 0;
-        background: linear-gradient(90deg,#38bdf8,#a78bfa,#38bdf8); background-size: 200%;
-        -webkit-background-clip: text; -webkit-text-fill-color: transparent; animation: shine 5s linear infinite;}
+        background: linear-gradient(90deg,#3DA9FC,#FF8A3D,#3DA9FC); background-size: 200%;
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; animation: shine 6s linear infinite;}
 @keyframes shine {to {background-position: 200%}}
-.subtitle {text-align: center; color: #94a3b8; margin-bottom: 1rem;}
-.hero {position: relative; overflow: hidden; border-radius: 24px; padding: 28px; text-align: center;
-       border: 1px solid rgba(255,255,255,.14); box-shadow: 0 20px 50px rgba(0,0,0,.35); animation: rise .7s ease-out;}
-.hero.dry {background: linear-gradient(135deg,#1d4ed8,#0ea5e9 60%,#f59e0b);}
-.hero.wet {background: linear-gradient(135deg,#1e293b,#334155 55%,#3730a3);}
-.icon {font-size: 5.5rem; line-height: 1.15; display: inline-block; animation: float 3s ease-in-out infinite;}
-.temp {font-size: 4.5rem; font-weight: 800; line-height: 1.1; color: #fff;}
-.place,.note {color: #e2e8f0;}
+.subtitle {text-align: center; color: #a9b8d0; margin-bottom: 1rem;}
+.hero {position: relative; overflow: hidden; border-radius: 24px; padding: 22px; margin-bottom: 14px;
+       border: 1px solid rgba(255,255,255,.14); box-shadow: 0 20px 50px rgba(0,0,0,.35); animation: rise .7s ease-out;
+       display: grid; grid-template-columns: repeat(auto-fit,minmax(230px,1fr)); gap: 16px; text-align: center;}
+.hero.dry {background: linear-gradient(135deg,#12366e,#1f6fc4 60%,#c9641f);}
+.hero.wet {background: linear-gradient(135deg,#111c33,#273a5e 55%,#1d4e89);}
+.place {grid-column: 1/-1;}
+.now,.next {position: relative; background: rgba(8,18,38,.35); border-radius: 18px; padding: 16px;}
+.icon {font-size: 4rem; line-height: 1.2; display: inline-block; animation: float 3s ease-in-out infinite;}
+.big {font-size: 3.2rem; font-weight: 800; line-height: 1.15; color: #F8F7F2;}
 .drop {position: absolute; top: -20px; width: 2px; height: 16px; border-radius: 2px;
-       background: rgba(186,230,253,.55); animation: fall 1.1s linear infinite;}
-.cards {display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 12px; margin: 16px 0;}
+       background: rgba(186,230,253,.5); animation: fall 1.1s linear infinite;}
+.cards {display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 10px; margin: 8px 0 16px;}
 .card {background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 16px;
-       padding: 14px; text-align: center; animation: rise .8s ease-out both; transition: transform .25s, border-color .25s;}
-.card:hover {transform: translateY(-5px); border-color: #38bdf8;}
-.card small {color: #94a3b8; display: block;}
-.card b {font-size: 1.45rem;}
-@keyframes float {50% {transform: translateY(-12px)}}
-@keyframes fall {to {transform: translateY(420px)}}
+       padding: 12px; text-align: center; animation: rise .8s ease-out both; transition: transform .25s, border-color .25s;}
+.card:hover {transform: translateY(-5px); border-color: #FF8A3D;}
+.card small {color: #a9b8d0; display: block;}
+.card b {font-size: 1.15rem; display: block;}
+@keyframes float {50% {transform: translateY(-10px)}}
+@keyframes fall {to {transform: translateY(520px)}}
 @keyframes rise {from {opacity: 0; transform: translateY(18px)} to {opacity: 1}}
 @media (prefers-reduced-motion: reduce) {* {animation: none !important;} .drop {display: none;}}
 </style>
@@ -37,22 +41,31 @@ header[data-testid="stHeader"] {background: transparent;}
 
 def header():
     return (CSS + '<p class="title">ML Weather Predictor</p>'
-            '<p class="subtitle">Tomorrow\'s weather, predicted by machine learning</p>')
+            '<p class="subtitle">Live weather and machine learning forecasts</p>')
 
 
-def hero(place, day, temp, rain, chance):
+def hero(place, current, tomorrow, convert, scale, unit):
+    wet = tomorrow["rain"] >= 0.5
     drops = "".join(
         f'<span class="drop" style="left:{(i * 37) % 100}%;animation-delay:{(i * 13) % 11 / 10}s"></span>'
-        for i in range(40)) if rain else ""
-    where = escape(", ".join(x for x in (place["name"], place.get("country")) if x))
-    return (f'<div class="hero {"wet" if rain else "dry"}">{drops}'
-            f'<div class="place">📍 {where} · {day:%A, %d %B %Y}</div>'
-            f'<div class="icon">{"🌧️" if rain else "🌤️"}</div>'
-            f'<div class="temp">{temp:.1f}°C</div>'
-            f'<div class="note">{"Rain likely" if rain else "Rain unlikely"} · rain score {chance:.0%}</div></div>')
+        for i in range(40)) if wet else ""
+    return (
+        f'<div class="hero {"wet" if wet else "dry"}">{drops}'
+        f'<div class="place">📍 {escape(place)}</div>'
+        f'<div class="now"><div>Right now</div><div class="big">{convert(current["temperature_2m"]):.1f}{unit}</div>'
+        f'<div>Feels like {convert(current["apparent_temperature"]):.1f}{unit}</div>'
+        f'<div>💧 {current["relative_humidity_2m"]:.0f}% · 💨 {current["wind_speed_10m"]:.0f} km/h</div></div>'
+        f'<div class="next"><div>ML forecast · {tomorrow["date"]:%A, %d %b}</div>'
+        f'<div class="icon">{ICONS[tomorrow["sky"]]}</div>'
+        f'<div class="big">{convert(tomorrow["tmax"]):.0f}° / {convert(tomorrow["tmin"]):.0f}{unit}</div>'
+        f'<div>Max ±{tomorrow["tmax_margin"] * scale:.1f} · Min ±{tomorrow["tmin_margin"] * scale:.1f} (80% range)</div>'
+        f'<div>{tomorrow["sky"]} · ☔ {tomorrow["rain"]:.0%}</div></div></div>')
 
 
-def cards(items):
+def cards(days, convert, scale, unit):
     return '<div class="cards">' + "".join(
-        f'<div class="card" style="animation-delay:{i / 10}s"><small>{label}</small><b>{value}</b></div>'
-        for i, (label, value) in enumerate(items)) + "</div>"
+        f'<div class="card" style="animation-delay:{i / 12}s"><small>{d["date"]:%a %d %b}</small>'
+        f'<div class="icon" style="font-size:2rem">{ICONS[d["sky"]]}</div>'
+        f'<b>{convert(d["tmax"]):.0f}° / {convert(d["tmin"]):.0f}{unit}</b>'
+        f'<small>±{d["tmax_margin"] * scale:.1f} · ☔ {d["rain"]:.0%}</small></div>'
+        for i, d in enumerate(days)) + "</div>"

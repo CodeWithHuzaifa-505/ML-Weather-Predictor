@@ -1,105 +1,167 @@
-"""Web app:  streamlit run app.py"""
+"""User interface:  streamlit run app.py"""
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
+from streamlit_js_eval import get_geolocation
 
+import charts
+import data
 import model
 import style
-import weather
 
-st.set_page_config(page_title="ML Weather Predictor", page_icon="🌦️")
+st.set_page_config(page_title="ML Weather Predictor", page_icon="🌦️", layout="centered")
 st.markdown(style.header(), unsafe_allow_html=True)
 
 
-@st.cache_resource(ttl=24 * 3600, show_spinner="🛰️ Downloading data and training models...")
-def load(city):
-    place = weather.find_city(city)
-    best, report = model.train(weather.history(place))
-    return place, best, report
+# ---------- cached data and models ----------
+@st.cache_data(ttl=24 * 3600)
+def find_city(name):
+    return data.find_city(name)
 
 
-@st.cache_data(ttl=3600, show_spinner="Getting the latest weather...")
-def latest(latitude, longitude):
-    return weather.recent({"latitude": latitude, "longitude": longitude})
+@st.cache_resource(ttl=24 * 3600, max_entries=5, show_spinner="🛰️ Downloading 10 years of data and training models...")
+def trained(latitude, longitude):
+    return model.train(data.history(latitude, longitude))
 
 
-def finish(figure, title):
-    figure.update_layout(title=title, height=340, margin=dict(l=10, r=10, t=50, b=10),
-                         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                         legend=dict(orientation="h", y=-0.2))
+@st.cache_data(ttl=3600, show_spinner="Getting recent days...")
+def recent(latitude, longitude):
+    return data.recent(latitude, longitude)
+
+
+@st.cache_data(ttl=600, show_spinner="Getting live weather...")
+def live(latitude, longitude):
+    return data.live(latitude, longitude)
+
+
+def show(figure):
     st.plotly_chart(figure, config={"displayModeBar": False})
 
 
-def trend_chart(data, day, temp):
-    """Recent temperatures, then an animated dashed line to the prediction."""
-    last = data.index[-1]
-    figure = go.Figure([
-        go.Scatter(x=data.index, y=data["temp"], name="Recorded", mode="lines+markers",
-                   line=dict(color="#38bdf8", width=4, shape="spline"),
-                   fill="tozeroy", fillcolor="rgba(56,189,248,.12)"),
-        go.Scatter(x=[last, day], y=[data["temp"].iloc[-1], temp], name="Predicted", mode="lines+markers",
-                   line=dict(color="#f59e0b", width=4, dash="dot"), marker=dict(size=[0, 14])),
-    ])
-    low = min(data["temp"].min(), temp) - 4
-    high = max(data["temp"].max(), temp) + 4
-    figure.update_yaxes(range=[low, high], title="°C")
-    finish(figure, "Temperature trend")
+def alerts(days):
+    """Advice based on the model's forecast for tomorrow."""
+    day = days[0]
+    found = []
+    if day["rain"] >= 0.6:
+        found.append(("warning", "☔ Rain is likely tomorrow. Take an umbrella."))
+    elif day["rain"] >= 0.35:
+        found.append(("info", "🌂 There is some chance of rain tomorrow. An umbrella may help."))
+    if day["tmax"] >= 40:
+        found.append(("error", "🥵 Very hot day expected. Drink water and avoid the midday sun."))
+    elif day["tmax"] >= 35:
+        found.append(("warning", "🌞 Hot day expected. Stay hydrated."))
+    if day["tmin"] <= 8:
+        found.append(("info", "🧥 Cold morning or night expected. Wear warm clothes."))
+    if not found:
+        found.append(("success", "✅ No rain or temperature alerts for tomorrow."))
+    for kind, text in found:
+        getattr(st, kind)(text)
 
 
-def compare_chart(rows, column, title, used):
-    scores = pd.DataFrame(rows).T[column]
-    figure = go.Figure(go.Bar(
-        x=scores.values, y=scores.index, orientation="h", text=scores.values, textposition="auto",
-        marker_color=["#f59e0b" if name == used else "#38bdf8" for name in scores.index]))
-    figure.update_yaxes(autorange="reversed")
-    finish(figure, title)
+# ---------- controls ----------
+left, right = st.columns([3, 1])
+city = left.text_input("🔍 Search city", "Taxila")
+unit = right.radio("Unit", ["°C", "°F"], horizontal=True)
+use_location = st.toggle("📍 Use my location (your browser will ask for permission)")
 
+convert = (lambda c: c * 9 / 5 + 32) if unit == "°F" else (lambda c: c)
+scale = 9 / 5 if unit == "°F" else 1
 
-city = st.text_input("🔍 Search any city", "Taxila")
+# ---------- load everything ----------
+try:
+    place = None
+    if use_location:
+        position = get_geolocation()
+        if position and "coords" in position:
+            # two decimals is about 1 km, and lets nearby visits share the cache
+            latitude = round(position["coords"]["latitude"], 2)
+            longitude = round(position["coords"]["longitude"], 2)
+            place = "My location"
+        else:
+            st.info("Waiting for your location. If nothing happens, allow location access or turn this off.")
+    if place is None:
+        if not city.strip():
+            st.stop()
+        found = find_city(city.strip())
+        latitude, longitude = found["latitude"], found["longitude"]
+        place = ", ".join(x for x in (found["name"], found.get("country")) if x)
 
-if city.strip():
-    try:
-        place, best, report = load(city.strip())
-        data = latest(place["latitude"], place["longitude"])
-        temp, rain, chance = model.predict_next(best, data)
-    except ValueError as error:
-        st.error(str(error))
-    except Exception:
-        st.error("Could not load weather data. Check your internet connection and try again.")
-    else:
-        day = data.index[-1] + pd.Timedelta(days=1)
-        today = data.iloc[-1]
-        st.markdown(style.hero(place, day, temp, rain, chance), unsafe_allow_html=True)
+    bundle = trained(latitude, longitude)
+    history = recent(latitude, longitude)
+    current, hourly = live(latitude, longitude)
+    all_days = model.forecast(bundle, history)
+except ValueError as error:
+    st.error(str(error))
+    st.stop()
+except Exception:
+    st.error("Could not load weather data. Check your internet connection and try again.")
+    st.stop()
 
-        forecast, performance, about = st.tabs(["📈 Trend", "🏆 Model performance", "💡 How it works"])
+now = pd.Timestamp(current["time"])
+days = [d for d in all_days if d["date"] > now.normalize()]  # tomorrow onwards
+if not days:
+    st.error("Recent data is out of date for this location. Please try again later.")
+    st.stop()
 
-        with forecast:
-            st.markdown(f"**Latest recorded day: {data.index[-1]:%d %B}**")
-            st.markdown(style.cards([
-                ("🌡️ Temperature", f"{today['temp']:.1f}°C"),
-                ("💧 Humidity", f"{today['humidity']:.0f}%"),
-                ("💨 Max wind", f"{today['wind']:.0f} km/h"),
-                ("🧭 Pressure", f"{today['pressure']:.0f} hPa"),
-                ("☔ Rain", f"{today['rain']:.1f} mm"),
-            ]), unsafe_allow_html=True)
-            trend_chart(data, day, temp)
+st.markdown(style.hero(place, current, days[0], convert, scale, unit), unsafe_allow_html=True)
+alerts(days)
 
-        with performance:
-            st.write(f"Tested on unseen data from {report['test_period']}. Orange is the model in use.")
-            compare_chart(report["temp"], "MAE (°C)", "Temperature error in °C (lower is better)", best["temp"][0])
-            compare_chart(report["rain"], "F1 (rain)", "Rain F1 score (higher is better)", best["rain"][0])
-            with st.expander("See all numbers"):
-                st.dataframe(pd.DataFrame(report["temp"]).T)
-                st.dataframe(pd.DataFrame(report["rain"]).T)
+forecast_tab, hourly_tab, performance_tab, card_tab = st.tabs(
+    ["📅 7-day forecast", "⏱️ Hourly", "🏆 Model performance", "🪪 Model card"])
 
-        with about:
-            st.markdown("""
-1. **Data:** 10 years of daily weather from Open-Meteo.
-2. **Features:** the last 3 days, 7-day averages and the time of year.
-3. **Models:** Linear Regression, Logistic Regression and Random Forest.
-4. **Testing:** split by time, so models never learn from the future.
+with forecast_tab:
+    st.markdown(style.cards(days[:7], convert, scale, unit), unsafe_allow_html=True)
+    show(charts.outlook(days[:7], convert, scale, unit))
 
-This is a learning project. For official warnings, check your national weather service.
+with hourly_tab:
+    st.caption("Solid: past hours. Dotted: Open-Meteo's own forecast (not our ML model).")
+    window = hourly[(hourly.index >= now - pd.Timedelta(hours=48)) & (hourly.index <= now + pd.Timedelta(hours=24))].copy()
+    window["temperature_2m"] = convert(window["temperature_2m"])
+    moment = now.floor("h")
+    show(charts.hourly(window, "temperature_2m", moment, f"Temperature ({unit})", charts.ORANGE))
+    show(charts.hourly(window, "relative_humidity_2m", moment, "Humidity (%)", charts.BLUE))
+    show(charts.hourly(window, "wind_speed_10m", moment, "Wind speed (km/h)", "#7DD3C0"))
+
+with performance_tab:
+    st.caption(f"Measured on unseen data: {bundle['test_period']}. Errors are in °C.")
+    target = st.radio("Temperature", ["Max", "Min"], horizontal=True)
+    ahead = st.select_slider("Days ahead of the last complete day", options=list(model.HORIZONS), value=2,
+                             help="1 is today and 2 is tomorrow.")
+    key = "tmax" if target == "Max" else "tmin"
+    row = bundle["report"][ahead - 1]
+    for column, (label, value) in zip(st.columns(3), row[key]["model"].items()):
+        column.metric(label, value)
+    first, second, third = st.columns(3)
+    first.metric("Rain accuracy", f"{row['rain']['model']['Accuracy (%)']}%")
+    second.metric("Condition accuracy", f"{row['sky']['model']}%")
+    third.metric("Actual inside range", f"{row[key]['coverage']}%", help="The range aims for 80%.")
+
+    name = f"{key}{ahead}"
+    dates = bundle["test_X"].index + pd.Timedelta(days=ahead)
+    show(charts.actual_vs_predicted(
+        dates, convert(bundle["test_y"][name].values), convert(bundle["test_pred"][name].values),
+        bundle["margin"][name] * scale, f"Actual vs predicted {target.lower()} temperature ({unit})"))
+
+    st.markdown("**Compared with simple baselines**")
+    st.dataframe(pd.DataFrame({
+        "Our model (temperature)": row[key]["model"], "Same as last day": row[key]["baseline"]}).T)
+    st.dataframe(pd.DataFrame({
+        "Our model (rain)": row["rain"]["model"], "Usual rain rate": row["rain"]["baseline"]}).T)
+    st.caption(f"Condition accuracy if we always guess the most common condition: {row['sky']['baseline']}%.")
+
+    show(charts.bars(bundle["importance"], "Feature importance: extra error (°C) when a variable is shuffled"))
+
+with card_tab:
+    st.markdown(f"""
+### Model card
+- **Temperature (min and max):** {bundle['temp_model'].name}, chosen on a validation year
+- **Rain probability:** {bundle['rain_model'].name}, chosen on a validation year
+- **Weather condition (clear, cloudy, rainy):** Random Forest classifier
+- **Data:** Open-Meteo archive (10 years) for training, Open-Meteo forecast API for live data
+- **Engineered features:** values of the last 3 days (lags) and 7-day averages of max, min and mean temperature,
+  humidity, wind, pressure and rainfall, plus the time of year
+- **Range (±):** in 80% of validation cases the error was within this value
+- **Limitations:** uses only this location's past weather, so it cannot see approaching weather systems.
+  Forecasts several days ahead are weak. Not for safety decisions.
 """)
 
 st.caption("Built by Huzaifa Ghouri · Data: Open-Meteo.com")
