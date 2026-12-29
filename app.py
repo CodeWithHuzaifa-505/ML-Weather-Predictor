@@ -6,11 +6,13 @@ from streamlit_js_eval import get_geolocation
 import advice
 import charts
 import data
+import effects
+import emergency
 import model
 import style
 
 st.set_page_config(page_title="ML Weather Predictor", page_icon="🌦️", layout="centered")
-st.markdown(style.header(), unsafe_allow_html=True)
+st.markdown(style.header() + effects.CSS + effects.particles() + effects.typing(), unsafe_allow_html=True)
 
 
 # ---------- cached data and models ----------
@@ -69,7 +71,7 @@ scale = 9 / 5 if unit == "°F" else 1
 
 # ---------- load everything ----------
 try:
-    place = None
+    place, country_code = None, None
     if use_location:
         position = get_geolocation()
         if position and "coords" in position:
@@ -84,11 +86,13 @@ try:
             st.stop()
         found = find_city(city.strip())
         latitude, longitude = found["latitude"], found["longitude"]
+        country_code = found.get("country_code")
         place = ", ".join(x for x in (found["name"], found.get("country")) if x)
 
     bundle = trained(latitude, longitude)
     history = recent(latitude, longitude)
-    current, hourly = live(latitude, longitude)
+    current, hourly, timezone = live(latitude, longitude)
+    country_code = country_code or emergency.country_from_timezone(timezone)
     all_days = model.forecast(bundle, history)
 except ValueError as error:
     st.error(str(error))
@@ -126,8 +130,9 @@ with advice_tab:
     for text in warnings:
         st.warning(text, icon="🚨")
     st.markdown(style.advice_cards(tips), unsafe_allow_html=True)
-    number = "1122 (Rescue)" if place.endswith("Pakistan") else "your local emergency number"
-    st.info(f"Emergency: call {number}.")
+    st.error(emergency.message(country_code), icon="🚑")
+    st.markdown("**Survival cards** (hover or tap to flip)")
+    st.markdown(effects.flip_cards(), unsafe_allow_html=True)
     st.caption("General guidance only, not medical advice. If you feel unwell, see a doctor. Sources: "
                "[WHO heat advice](https://www.who.int/news-room/q-a-detail/heatwaves-how-to-stay-cool), "
                "[CDC hypothermia](https://cdc.gov/winter-weather/prevention/index.html).")

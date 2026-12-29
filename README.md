@@ -14,6 +14,8 @@ Live weather plus machine learning forecasts of **min/max temperature**, **rain 
 - Weather-based advice on clothes, food, drinks, health and safety (rule-based, not medical advice)
 - Hourly temperature, humidity and wind charts
 - Model evaluation: MAE, RMSE, R², accuracy, actual vs predicted and feature importance
+- Animated particles, typing effect, 3D hover and flip cards
+- Emergency number that changes with the searched country
 - City search, browser location and °C / °F toggle
 - Cached API calls and models
 
@@ -40,6 +42,8 @@ python train.py --city Taxila    # print the evaluation
 | `data.py` | API calls (data layer) |
 | `model.py` | Features, training, evaluation and prediction |
 | `app.py` | User interface |
+| `effects.py` | Particles, typing text and flip cards |
+| `emergency.py` | Emergency numbers by country |
 | `advice.py` | Weather-based suggestions |
 | `charts.py` | Plotly charts |
 | `style.py` | Theme and animations |

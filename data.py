@@ -66,4 +66,4 @@ def live(latitude, longitude):
                                "hourly": fields, "past_days": 2, "forecast_days": 2})
     hourly = pd.DataFrame(data["hourly"])
     hourly["time"] = pd.to_datetime(hourly["time"])
-    return data["current"], hourly.set_index("time")
+    return data["current"], hourly.set_index("time"), data.get("timezone")
