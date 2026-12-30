@@ -30,6 +30,13 @@ def find_city(name):
     return data["results"][0]
 
 
+def search_cities(text, count=8):
+    """Suggestions for the search box: a list of (label, place) pairs."""
+    data = _get("https://geocoding-api.open-meteo.com/v1/search", {"name": text, "count": count})
+    return [(", ".join(dict.fromkeys(x for x in (r["name"], r.get("admin1"), r.get("country")) if x)), r)
+            for r in data.get("results", [])]
+
+
 def _daily_frame(data):
     frame = pd.DataFrame(data["daily"]).rename(columns=DAILY)
     frame["date"] = pd.to_datetime(frame.pop("time"))

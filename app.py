@@ -2,6 +2,7 @@
 import pandas as pd
 import streamlit as st
 from streamlit_js_eval import get_geolocation
+from streamlit_searchbox import st_searchbox
 
 import advice
 import charts
@@ -17,9 +18,18 @@ st.markdown(style.header(appearance) + effects.CSS + (style.LIGHT_WIDGETS if app
 
 
 # ---------- cached data and models ----------
-@st.cache_data(ttl=24 * 3600)
-def find_city(name):
-    return data.find_city(name)
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def search_cities(text):
+    return data.search_cities(text)
+
+
+def suggest(text):
+    if len(text.strip()) < 2:
+        return []
+    try:
+        return search_cities(text.strip())
+    except Exception:
+        return []
 
 
 @st.cache_resource(ttl=24 * 3600, max_entries=5, show_spinner="🛰️ Downloading 10 years of data and training models...")
@@ -64,7 +74,8 @@ def alerts(days):
 
 # ---------- controls ----------
 left, right, palette = st.columns([3, 1.3, 1.3])
-city = left.text_input("🔍 Search city", "Taxila")
+with left:
+    chosen = st_searchbox(suggest, label="🔍 Search city", placeholder="Type a city name...", key="city_search", debounce=300)
 unit = right.radio("Unit", ["°C", "°F"], horizontal=True)
 palette.radio("Appearance", ["Dark", "Light"], horizontal=True, key="dashboard_appearance")
 use_location = st.toggle("📍 Use my location (your browser will ask for permission)")
@@ -85,9 +96,10 @@ try:
         else:
             st.info("Waiting for your location. If nothing happens, allow location access or turn this off.")
     if place is None:
-        if not city.strip():
+        if not chosen:
+            st.info("🔍 Type a city name and pick it from the list to see its weather.")
             st.stop()
-        found = find_city(city.strip())
+        found = chosen
         latitude, longitude = found["latitude"], found["longitude"]
         country_code = found.get("country_code")
         place = ", ".join(x for x in (found["name"], found.get("country")) if x)
