@@ -11,8 +11,9 @@ import emergency
 import model
 import style
 
-st.set_page_config(page_title="ML Weather Predictor", page_icon="🌦️", layout="centered")
-st.markdown(style.header() + effects.CSS + effects.particles() + effects.typing(), unsafe_allow_html=True)
+st.set_page_config(page_title="ML Weather Predictor", page_icon="🌦️", layout="wide")
+appearance = st.session_state.get("dashboard_appearance", "Dark")
+st.markdown(style.header(appearance) + effects.CSS + (style.LIGHT_WIDGETS if appearance == "Light" else ""), unsafe_allow_html=True)
 
 
 # ---------- cached data and models ----------
@@ -37,7 +38,8 @@ def live(latitude, longitude):
 
 
 def show(figure):
-    st.plotly_chart(figure, config={"displayModeBar": False})
+    charts.apply_appearance(figure, appearance)
+    st.plotly_chart(figure, config={"displayModeBar": False, "responsive": True})
 
 
 def alerts(days):
@@ -61,9 +63,10 @@ def alerts(days):
 
 
 # ---------- controls ----------
-left, right = st.columns([3, 1])
+left, right, palette = st.columns([3, 1.3, 1.3])
 city = left.text_input("🔍 Search city", "Taxila")
 unit = right.radio("Unit", ["°C", "°F"], horizontal=True)
+palette.radio("Appearance", ["Dark", "Light"], horizontal=True, key="dashboard_appearance")
 use_location = st.toggle("📍 Use my location (your browser will ask for permission)")
 
 convert = (lambda c: c * 9 / 5 + 32) if unit == "°F" else (lambda c: c)
@@ -131,7 +134,7 @@ with advice_tab:
         st.warning(text, icon="🚨")
     st.markdown(style.advice_cards(tips), unsafe_allow_html=True)
     st.error(emergency.message(country_code), icon="🚑")
-    st.markdown("**Survival cards** (hover or tap to flip)")
+    st.markdown("**Survival cards** (hover or focus on desktop; expanded on mobile)")
     st.markdown(effects.flip_cards(), unsafe_allow_html=True)
     st.caption("General guidance only, not medical advice. If you feel unwell, see a doctor. Sources: "
                "[WHO heat advice](https://www.who.int/news-room/q-a-detail/heatwaves-how-to-stay-cool), "
