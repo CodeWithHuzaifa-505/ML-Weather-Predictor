@@ -161,3 +161,54 @@ LIGHT_WIDGETS = """<style>
 .stApp [data-testid="stCaptionContainer"] * {color:#415E76!important;opacity:1;}
 [data-baseweb="popover"] ul,[data-baseweb="popover"] li {background:#FFFFFF!important;color:#10243A!important;}
 </style>"""
+
+
+# Glass look and light sweep for every clickable control.
+GLASS = """<style>
+.stApp [data-testid="stRadio"] [role="radiogroup"] {gap:.6rem;flex-wrap:wrap;}
+.stApp [data-testid="stRadio"] [role="radiogroup"] label,
+.stApp [data-testid="stCheckbox"] label,
+.stApp [data-testid="stTabs"] [role="tab"],
+.stApp .stButton button {position:relative;overflow:hidden;margin:0;padding:.55rem 1rem!important;border-radius:14px!important;
+ border:1px solid color-mix(in srgb,var(--at-blue) 35%,transparent)!important;
+ background:linear-gradient(135deg,color-mix(in srgb,var(--at-text) 13%,transparent),color-mix(in srgb,var(--at-blue) 7%,transparent))!important;
+ backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%);
+ box-shadow:inset 0 1px 0 #ffffff45,0 8px 22px #02081733;transition:transform .25s,box-shadow .25s,border-color .25s;}
+.stApp [data-testid="stRadio"] [role="radiogroup"] label::after,
+.stApp [data-testid="stCheckbox"] label::after,
+.stApp [data-testid="stTabs"] [role="tab"]::after,
+.stApp .stButton button::after {content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(110deg,transparent 35%,#ffffff50 50%,transparent 65%);transform:translateX(-130%);animation:at-shine 5s ease-in-out infinite;}
+.stApp [data-testid="stRadio"] [role="radiogroup"] label:hover,
+.stApp [data-testid="stCheckbox"] label:hover,
+.stApp [data-testid="stTabs"] [role="tab"]:hover,
+.stApp .stButton button:hover {transform:translateY(-3px);border-color:var(--at-blue)!important;box-shadow:inset 0 1px 0 #ffffff70,0 0 22px color-mix(in srgb,var(--at-blue) 45%,transparent);}
+.stApp [data-testid="stRadio"] [role="radiogroup"] label:active,.stApp [data-testid="stCheckbox"] label:active {transform:scale(.96);}
+.stApp [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked),
+.stApp [data-testid="stTabs"] [role="tab"][aria-selected="true"] {border-color:var(--at-blue)!important;
+ box-shadow:inset 0 1px 0 #ffffff70,0 0 18px color-mix(in srgb,var(--at-blue) 40%,transparent);}
+.at-search-label {font-size:.875rem;color:var(--at-text);margin-bottom:2px;}
+.stApp iframe[title*="searchbox"] {border-radius:16px;color-scheme:normal;}
+@keyframes at-shine {0%,60% {transform:translateX(-130%);} 85%,100% {transform:translateX(130%);}}
+@media(prefers-reduced-motion:reduce){.stApp label::after,.stApp [role="tab"]::after,.stApp button::after{animation:none!important;}}
+</style>"""
+
+
+def search_style(appearance):
+    """Colours for the search box, which lives in its own frame and ignores the page CSS."""
+    light = appearance == "Light"
+    text, panel, line = ("#10243A", "#FFFFFFCC", "#7DB9DD") if light else ("#F8FAFC", "#16314ECC", "#38BDF866")
+    page = "#EEF5FA" if light else "#07111F"
+    return {
+        "wrapper": {"backgroundColor": page},
+        "searchbox": {
+            "control": {"backgroundColor": panel, "border": f"1px solid {line}", "borderRadius": "14px",
+                        "boxShadow": "inset 0 1px 0 #ffffff55, 0 6px 18px #02081726"},
+            "input": {"color": text},
+            "singleValue": {"color": text},
+            "placeholder": {"color": "#587690" if light else "#A7BED4"},
+            "menuList": {"backgroundColor": "#FFFFFF" if light else "#0E2136", "borderRadius": "14px"},
+            "option": {"color": text, "backgroundColor": "#FFFFFF" if light else "#0E2136",
+                       "highlightColor": "#D5ECFA" if light else "#1D4468"},
+        },
+    }

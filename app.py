@@ -14,7 +14,8 @@ import style
 
 st.set_page_config(page_title="ML Weather Predictor", page_icon="🌦️", layout="wide")
 appearance = st.session_state.get("dashboard_appearance", "Dark")
-st.markdown(style.header(appearance) + effects.CSS + (style.LIGHT_WIDGETS if appearance == "Light" else ""), unsafe_allow_html=True)
+st.markdown(style.header(appearance) + effects.CSS + (style.LIGHT_WIDGETS if appearance == "Light" else "") + style.GLASS,
+            unsafe_allow_html=True)
 
 
 # ---------- cached data and models ----------
@@ -75,7 +76,9 @@ def alerts(days):
 # ---------- controls ----------
 left, right, palette = st.columns([3, 1.3, 1.3])
 with left:
-    chosen = st_searchbox(suggest, label="🔍 Search city", placeholder="Type a city name...", key="city_search", debounce=300)
+    st.markdown('<div class="at-search-label">🔍 Search city</div>', unsafe_allow_html=True)
+    chosen = st_searchbox(suggest, placeholder="Type a city name...", key="city_search", debounce=300,
+                          style_overrides=style.search_style(appearance))
 unit = right.radio("Unit", ["°C", "°F"], horizontal=True)
 palette.radio("Appearance", ["Dark", "Light"], horizontal=True, key="dashboard_appearance")
 use_location = st.toggle("📍 Use my location (your browser will ask for permission)")
