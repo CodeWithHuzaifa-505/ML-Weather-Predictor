@@ -9,6 +9,10 @@ FLIP_CARDS = [
     ("🌊", "Floods", "Do not walk or drive through flood water. Keep away from fallen wires."),
     ("🔥", "Gas heaters", "Never sleep with one burning in a closed room. Carbon monoxide can kill."),
     ("💧", "Hydration", "Drink water through the day. After heavy sweating, use ORS as the packet says."),
+    ("🌫️", "Smog", "Stay indoors when air is bad. Outside, wear a well fitted N95. Trouble breathing: see a doctor."),
+    ("🌪️", "Dust storm", "Get indoors and shut windows. If driving, pull off the road, park and switch off lights."),
+    ("☀️", "Strong sun", "Seek shade around midday. Cover your head and skin, and use sunscreen."),
+    ("🚗", "Fog driving", "Slow down, use low beam and fog lights, and keep a long gap. Delay the trip if you can."),
 ]
 
 CSS = """
