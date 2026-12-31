@@ -10,6 +10,7 @@ import data
 import effects
 import emergency
 import model
+import sky
 import style
 
 st.set_page_config(page_title="ML Weather Predictor", page_icon="🌦️", layout="wide")
@@ -125,6 +126,7 @@ if not days:
     st.error("Recent data is out of date for this location. Please try again later.")
     st.stop()
 
+st.markdown(sky.background(current.get("weather_code"), current.get("is_day", 1)), unsafe_allow_html=True)
 st.markdown(style.hero(place, current, days[0], convert, scale, unit), unsafe_allow_html=True)
 alerts(days)
 

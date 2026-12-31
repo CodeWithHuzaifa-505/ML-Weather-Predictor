@@ -69,7 +69,7 @@ def recent(latitude, longitude, days=14):
 def live(latitude, longitude):
     """Current conditions plus hourly values for the last and next two days."""
     fields = "temperature_2m,relative_humidity_2m,wind_speed_10m"
-    data = _get(FORECAST_URL, {**_where(latitude, longitude), "current": fields + ",apparent_temperature",
+    data = _get(FORECAST_URL, {**_where(latitude, longitude), "current": fields + ",apparent_temperature,weather_code,is_day",
                                "hourly": fields, "past_days": 2, "forecast_days": 2})
     hourly = pd.DataFrame(data["hourly"])
     hourly["time"] = pd.to_datetime(hourly["time"])
